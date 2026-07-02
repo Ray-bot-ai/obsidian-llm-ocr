@@ -60,6 +60,7 @@ interface OcrSettings {
   concurrency: number;       // 并发批数
   renderScale: number;       // PDF 渲染清晰度
   maxTokens: number;
+  disableThinking: boolean;  // 关闭"思考型"模型的推理链(enable_thinking:false)，OCR 提速关键
   suffix: string;            // 伴生文件后缀
   templates: Template[];
   activeTemplate: string;
@@ -74,6 +75,7 @@ const DEFAULT_SETTINGS: OcrSettings = {
   concurrency: 3,
   renderScale: 2,
   maxTokens: 8000,
+  disableThinking: true,
   suffix: "OCR",
   templates: [{ name: DEFAULT_TEMPLATE_NAME, body: DEFAULT_TEMPLATE_BODY }],
   activeTemplate: DEFAULT_TEMPLATE_NAME,
@@ -401,14 +403,17 @@ export default class OcrPlugin extends Plugin {
     // OpenAI 兼容(含 Qwen-VL / GLM-V / Kimi 视觉)
     const content: any[] = [{ type: "text", text: userText }];
     for (const im of images) content.push({ type: "image_url", image_url: { url: `data:${im.mime};base64,${im.data}` } });
+    const payload: any = {
+      model, max_tokens: this.settings.maxTokens, temperature: 0.1,
+      messages: [{ role: "system", content: system }, { role: "user", content }],
+    };
+    // 关掉"思考型"模型(如 qwen3 系)的推理链——OCR 是纯转录，思考只会拖慢、烧 token。
+    if (this.settings.disableThinking) payload.enable_thinking = false;
     const res = await requestUrl({
       url: baseUrl + "/chat/completions",
       method: "POST",
       headers: { "content-type": "application/json", Authorization: "Bearer " + key },
-      body: JSON.stringify({
-        model, max_tokens: this.settings.maxTokens, temperature: 0.1,
-        messages: [{ role: "system", content: system }, { role: "user", content }],
-      }),
+      body: JSON.stringify(payload),
       throw: false,
     });
     if (res.status >= 400) throw new Error(this.errMsg(res));
@@ -517,6 +522,11 @@ class OcrSettingTab extends PluginSettingTab {
       .setDesc("每次请求最长输出。整页密字建议 ≥ 6000，太小会截断（插件会提示）。")
       .addSlider((sl) => sl.setLimits(2000, 16000, 1000).setValue(s.maxTokens).setDynamicTooltip()
         .onChange(async (v) => { s.maxTokens = v; await this.plugin.saveSettings(); }));
+    new Setting(containerEl).setName("关闭模型思考（enable_thinking:false）")
+      .setDesc("对「思考型」模型（如 qwen3 系）关掉推理链。OCR 是纯转录不需要思考，开启此项能大幅提速、省 token。若你的模型不认这个参数而报错，再关掉。仅对 OpenAI 兼容供应商生效。")
+      .addToggle((tg) => tg.setValue(s.disableThinking)
+        .onChange(async (v) => { s.disableThinking = v; await this.plugin.saveSettings(); }));
+
     new Setting(containerEl).setName("伴生文件后缀")
       .setDesc("生成文件名为「原名.后缀.md」，同目录。默认 OCR → 某档案.OCR.md")
       .addText((t) => t.setValue(s.suffix).onChange(async (v) => { s.suffix = v.trim() || "OCR"; await this.plugin.saveSettings(); }));
