@@ -1,0 +1,9 @@
+{
+  "id": "llm-ocr",
+  "name": "大模型 OCR·难字转录",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "用视觉大语言模型转录难以识别的 PDF / 图片（竖排、异体、模糊、手写），结果写入伴生 md。按「每次请求页数」分批防止合并压缩，可并发加速；提示词模板可新建/保存/切换。API Key 自配、只存本地。与本地 Apple Vision OCR 互补，专啃硬骨头。",
+  "author": "yangrui (with Claude Code)",
+  "isDesktopOnly": true
+}
